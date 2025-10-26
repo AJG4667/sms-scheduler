@@ -101,6 +101,11 @@
             border-left-color: #17a2b8;
         }
 
+        .alert-banner.success {
+            background: #d4edda;
+            border-left-color: #28a745;
+        }
+
         .alert-banner h3 {
             color: #856404;
             font-size: 1em;
@@ -114,6 +119,10 @@
             color: #0c5460;
         }
 
+        .alert-banner.success h3 {
+            color: #155724;
+        }
+
         .alert-banner p {
             color: #856404;
             font-size: 0.85em;
@@ -123,6 +132,10 @@
 
         .alert-banner.info p {
             color: #0c5460;
+        }
+
+        .alert-banner.success p {
+            color: #155724;
         }
 
         /* ========================================
@@ -198,7 +211,7 @@
             padding: 14px;
             border: 2px solid #e0e0e0;
             border-radius: 12px;
-            font-size: 16px; /* Prevents zoom on iOS */
+            font-size: 16px;
             font-family: inherit;
             transition: all 0.3s ease;
             background: white;
@@ -520,42 +533,8 @@
             }
         }
 
-        /* ========================================
-           LOADING INDICATOR
-           ======================================== */
-        
-        .loading {
-            display: inline-block;
-            width: 20px;
-            height: 20px;
-            border: 3px solid rgba(255,255,255,.3);
-            border-radius: 50%;
-            border-top-color: white;
-            animation: spin 1s ease-in-out infinite;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        /* ========================================
-           UTILITY CLASSES
-           ======================================== */
-        
         .hidden {
             display: none;
-        }
-
-        .text-center {
-            text-align: center;
-        }
-
-        .mb-10 {
-            margin-bottom: 10px;
-        }
-
-        .mb-20 {
-            margin-bottom: 20px;
         }
 
         /* ========================================
@@ -570,7 +549,7 @@
         }
 
         /* ========================================
-           DARK MODE SUPPORT (iOS 13+)
+           DARK MODE SUPPORT
            ======================================== */
         
         @media (prefers-color-scheme: dark) {
@@ -641,11 +620,17 @@
              ======================================== -->
         <div class="content">
             
+            <!-- Debug Info Banner -->
+            <div class="alert-banner success" id="debugBanner" style="display:none;">
+                <h3>🔍 Debug Info</h3>
+                <p id="debugInfo"></p>
+            </div>
+
             <!-- Info Banner -->
             <div class="alert-banner info">
-                <h3>📱 iPhone App Mode</h3>
-                <p><strong>Tip:</strong> Tap the Share button and select "Add to Home Screen" to use this as a native app!</p>
-                <p>Keep this app open for scheduled messages to trigger.</p>
+                <h3>📱 How It Works</h3>
+                <p><strong>Tip:</strong> Use the "📱 Test Now" button to verify Messages opens!</p>
+                <p>App checks every 30 seconds. Keep app open and iPhone unlocked during trigger time.</p>
             </div>
 
             <!-- Statistics -->
@@ -823,8 +808,8 @@
         let activeTimers = {};
         
         const STORAGE_KEYS = {
-            messages: 'smsScheduler_messages_ios',
-            messagesTriggered: 'smsScheduler_messagesTriggered_ios'
+            messages: 'smsScheduler_messages_ios_v2',
+            messagesTriggered: 'smsScheduler_messagesTriggered_ios_v2'
         };
 
         /* ========================================
@@ -832,12 +817,7 @@
            ======================================== */
         
         function initializeApp() {
-            log('🚀 iPhone app starting...', 'info');
-            
-            // Prevent iOS zoom on input focus
-            document.querySelectorAll('input, select, textarea').forEach(element => {
-                element.addEventListener('focus', preventZoom);
-            });
+            log('🚀 App starting...', 'info');
             
             loadFromLocalStorage();
             document.getElementById('sendTime').value = '09:00';
@@ -845,21 +825,17 @@
             renderMessages();
             updateStatistics();
             
-            setInterval(checkAndTriggerMessages, 60000);
+            // Check every 30 seconds (more frequent for better timing)
+            setInterval(checkAndTriggerMessages, 30000);
             
-            log('✅ App ready!', 'success');
+            // Also check immediately
+            checkAndTriggerMessages();
             
-            // Auto-expand new message section if no messages
+            log('✅ App ready! Checking every 30 seconds.', 'success');
+            
             if (scheduledMessages.length === 0) {
                 toggleExpandable('newMessageSection');
             }
-        }
-
-        function preventZoom(e) {
-            // Scroll the input into view on iOS
-            setTimeout(() => {
-                e.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 300);
         }
 
         /* ========================================
@@ -936,6 +912,17 @@
             toggleScheduleOptions();
             
             log('🔄 Form cleared', 'info');
+        }
+
+        function showDebugInfo(message) {
+            const banner = document.getElementById('debugBanner');
+            const info = document.getElementById('debugInfo');
+            info.textContent = message;
+            banner.style.display = 'block';
+            
+            setTimeout(() => {
+                banner.style.display = 'none';
+            }, 5000);
         }
 
         /* ========================================
@@ -1078,14 +1065,13 @@
             startMessageTimer(newMessage);
             clearScheduleForm();
             
-            // Collapse the form
             const section = document.getElementById('newMessageSection');
             const content = section.querySelector('.expandable-content');
             const icon = section.querySelector('.expandable-icon');
             content.classList.remove('expanded');
             icon.classList.remove('expanded');
             
-            log(`✅ Scheduled to ${phone}`, 'success');
+            log(`✅ Scheduled to ${phone} for ${nextOccurrence.toLocaleString()}`, 'success');
             showInPageNotification('Success!', `Message scheduled for ${scheduleDescription} at ${sendTime}`, 'success');
         }
         
@@ -1099,7 +1085,7 @@
         }
 
         /* ========================================
-           MESSAGE TRIGGERING
+           MESSAGE TRIGGERING - FIXED VERSION
            ======================================== */
         
         function startMessageTimer(message) {
@@ -1107,7 +1093,7 @@
             
             activeTimers[message.id] = setInterval(() => {
                 checkAndTriggerMessage(message);
-            }, 60000);
+            }, 30000);
             
             checkAndTriggerMessage(message);
         }
@@ -1120,6 +1106,9 @@
         }
         
         function checkAndTriggerMessages() {
+            const now = new Date();
+            log(`🔍 Checking schedules at ${now.toLocaleTimeString()}...`, 'info');
+            
             scheduledMessages.forEach(msg => {
                 if (msg.status === 'active') {
                     checkAndTriggerMessage(msg);
@@ -1131,6 +1120,7 @@
             const now = new Date();
             const nextSend = new Date(message.nextSendTime);
             
+            // Check if end date has passed
             if (message.endDate && now > new Date(message.endDate)) {
                 message.status = 'ended';
                 stopMessageTimer(message.id);
@@ -1141,25 +1131,50 @@
                 return;
             }
             
-            const timeDiff = nextSend - now;
-            if (timeDiff <= 60000 && timeDiff >= 0) {
+            // Calculate time difference in seconds
+            const timeDiff = (nextSend - now) / 1000;
+            
+            // Debug logging
+            const debugMsg = `${message.phone}: Next=${nextSend.toLocaleTimeString()}, Now=${now.toLocaleTimeString()}, Diff=${Math.round(timeDiff)}s`;
+            console.log(debugMsg);
+            
+            // Trigger if within 60 seconds window AND hasn't been triggered yet
+            // Check if we haven't sent in the last 2 minutes to prevent duplicates
+            const lastSent = message.lastTriggeredTime ? new Date(message.lastTriggeredTime) : null;
+            const timeSinceLastSent = lastSent ? (now - lastSent) / 1000 : Infinity;
+            
+            if (timeDiff <= 60 && timeDiff >= -60 && timeSinceLastSent > 120) {
+                log(`⏰ TRIGGERING: ${debugMsg}`, 'warning');
+                showDebugInfo(`Triggering! Time diff: ${Math.round(timeDiff)}s`);
                 triggerSMSLink(message);
+            } else if (timeDiff < -60) {
+                // Time has passed, update to next occurrence
+                log(`⏭️ Missed window, calculating next occurrence for ${message.phone}`, 'info');
+                const nextOccurrence = calculateNextOccurrence(message.schedule, now);
+                message.nextSendTime = nextOccurrence.toISOString();
+                saveToLocalStorage();
+                renderMessages();
             }
         }
         
         function triggerSMSLink(message) {
-            log(`📱 Opening Messages for ${message.phone}...`, 'info');
+            log(`📱 OPENING Messages for ${message.phone}...`, 'success');
             
             try {
                 const cleanPhone = message.phone.replace(/[^\d+]/g, '');
                 const encodedMessage = encodeURIComponent(message.message);
                 const smsLink = `sms:${cleanPhone}?body=${encodedMessage}`;
                 
+                log(`🔗 SMS Link: ${smsLink}`, 'info');
+                
+                // Open Messages app
                 window.location.href = smsLink;
                 
+                // Update tracking
                 message.triggeredCount++;
                 message.lastTriggeredTime = new Date().toISOString();
                 
+                // Calculate NEXT occurrence (after this one)
                 const nextOccurrence = calculateNextOccurrence(message.schedule, new Date());
                 message.nextSendTime = nextOccurrence.toISOString();
                 
@@ -1169,13 +1184,14 @@
                 renderMessages();
                 updateStatistics();
                 
-                log(`✅ Messages opened! Next: ${nextOccurrence.toLocaleDateString()}`, 'success');
+                log(`✅ Messages opened! Next scheduled: ${nextOccurrence.toLocaleString()}`, 'success');
                 
                 showNotification('Time to Send!', `Message ready for ${message.phone}`);
-                showInPageNotification('📱 Messages Opened!', 'Tap Send to deliver your message', 'success');
+                showInPageNotification('📱 Messages Opened!', 'Tap Send button in Messages app to deliver!', 'success');
                 
             } catch (error) {
                 log(`❌ Error: ${error.message}`, 'error');
+                showDebugInfo(`Error: ${error.message}`);
             }
         }
         
@@ -1183,9 +1199,8 @@
             const message = scheduledMessages.find(m => m.id === messageId);
             if (!message) return;
             
-            if (confirm(`Send to ${message.phone} now?`)) {
-                triggerSMSLink(message);
-            }
+            log(`🧪 Manual trigger for ${message.phone}`, 'info');
+            triggerSMSLink(message);
         }
 
         /* ========================================
@@ -1219,7 +1234,6 @@
             
             deleteMessage(messageId, true);
             
-            // Expand the form and scroll to top
             const section = document.getElementById('newMessageSection');
             const content = section.querySelector('.expandable-content');
             const icon = section.querySelector('.expandable-icon');
@@ -1314,11 +1328,18 @@
                 const nextSend = new Date(msg.nextSendTime);
                 const now = new Date();
                 const daysUntil = Math.ceil((nextSend - now) / (1000 * 60 * 60 * 24));
+                const secondsUntil = Math.round((nextSend - now) / 1000);
                 
                 let nextDisplay = nextSend.toLocaleDateString();
-                if (daysUntil === 0) nextDisplay = 'Today';
-                else if (daysUntil === 1) nextDisplay = 'Tomorrow';
-                else if (daysUntil <= 7) nextDisplay = `In ${daysUntil} days`;
+                if (secondsUntil < 120 && secondsUntil > -120) {
+                    nextDisplay = `${secondsUntil}s`;
+                } else if (daysUntil === 0) {
+                    nextDisplay = 'Today ' + nextSend.toLocaleTimeString();
+                } else if (daysUntil === 1) {
+                    nextDisplay = 'Tomorrow';
+                } else if (daysUntil <= 7) {
+                    nextDisplay = `In ${daysUntil} days`;
+                }
                 
                 let statusClass = '';
                 let statusText = '';
@@ -1340,7 +1361,7 @@
                 let actionButtons = '';
                 if (msg.status === 'active') {
                     actionButtons = `
-                        <button class="btn btn-send btn-small" onclick="triggerNow(${msg.id})">📱</button>
+                        <button class="btn btn-send btn-small" onclick="triggerNow(${msg.id})" title="Test Now">📱 Test</button>
                         <button class="btn btn-warning btn-small" onclick="pauseMessage(${msg.id})">⏸️</button>
                         <button class="btn btn-warning btn-small" onclick="editMessage(${msg.id})">✏️</button>
                         <button class="btn btn-danger btn-small" onclick="deleteMessage(${msg.id})">🗑️</button>
@@ -1410,9 +1431,12 @@
             
             if (nextSendTime) {
                 const now = new Date();
+                const secondsUntil = Math.round((nextSendTime - now) / 1000);
                 const daysUntil = Math.ceil((nextSendTime - now) / (1000 * 60 * 60 * 24));
                 
-                if (daysUntil === 0) {
+                if (secondsUntil < 120 && secondsUntil > -120) {
+                    document.getElementById('nextSendTime').textContent = `${secondsUntil}s`;
+                } else if (daysUntil === 0) {
                     document.getElementById('nextSendTime').textContent = 'Today';
                 } else if (daysUntil === 1) {
                     document.getElementById('nextSendTime').textContent = '1d';
@@ -1439,7 +1463,6 @@
                 new Notification(title, {
                     body: body,
                     icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y="0.9em" font-size="90">📱</text></svg>',
-                    badge: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y="0.9em" font-size="90">✉️</text></svg>',
                     requireInteraction: true
                 });
             }
@@ -1458,7 +1481,9 @@
             setTimeout(() => {
                 notification.style.animation = 'slideDown 0.3s ease reverse';
                 setTimeout(() => {
-                    document.body.removeChild(notification);
+                    if (document.body.contains(notification)) {
+                        document.body.removeChild(notification);
+                    }
                 }, 300);
             }, 4000);
         }
@@ -1482,7 +1507,7 @@
             
             logContainer.insertBefore(entry, logContainer.firstChild);
             
-            while (logContainer.children.length > 50) {
+            while (logContainer.children.length > 100) {
                 logContainer.removeChild(logContainer.lastChild);
             }
         }
@@ -1500,7 +1525,10 @@
         
         document.addEventListener('visibilitychange', function() {
             if (!document.hidden) {
+                log('👀 App visible - checking now...', 'info');
                 checkAndTriggerMessages();
+                updateStatistics();
+                renderMessages();
             }
         });
 
@@ -1513,12 +1541,11 @@
             }
         });
 
-        // Prevent pull-to-refresh on iOS
-        document.body.addEventListener('touchmove', function(e) {
-            if (e.touches.length > 1) {
-                e.preventDefault();
-            }
-        }, { passive: false });
+        // Update display every 10 seconds to show countdown
+        setInterval(() => {
+            updateStatistics();
+            renderMessages();
+        }, 10000);
 
         /* ========================================
            START APP
